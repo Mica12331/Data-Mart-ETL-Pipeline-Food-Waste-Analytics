@@ -1,0 +1,20 @@
+# Normalização de fins de linha
+* text=auto
+
+# Preservar CRLF no CSV fornecido (conforme Anexo II do enunciado)
+dados/*.csv text eol=crlf
+
+# Código e documentação
+*.py   text
+*.sql  text
+*.html text
+*.js   text
+*.css  text
+*.md   text
+*.ini  text
+*.json text
+
+# Binários
+*.png  binary
+*.jpg  binary
+*.pdf  binary

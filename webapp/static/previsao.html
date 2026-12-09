@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Previsão vs desperdício · Campus Alimentar</title>
+  <link rel="stylesheet" href="comum.css">
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="comum.js"></script>
+</head>
+<body>
+  <div id="topo"></div>
+  <main>
+    <h2>Previsão vs desperdício</h2>
+    <p class="nota">Identifica as unidades que preveem sistematicamente acima da procura servida e desperdiçam acima da média da sua própria tipologia.</p>
+    <div id="filtros"></div>
+
+    <div class="caixa">
+      Cada ponto é uma unidade. Eixo horizontal: desvio da previsão (negativo = previu-se a mais). Eixo vertical: taxa de desperdício. Canto superior esquerdo = prevê a mais e desperdiça muito.
+    </div>
+
+    <div id="erro-previsao"></div>
+
+    <div class="painel">
+      <h3>Desvio da previsão vs taxa de desperdício, por unidade</h3>
+      <div class="grafico alto">
+        <canvas id="dispersao"></canvas>
+      </div>
+    </div>
+
+    <h2>Top 3: maior ineficiência combinada</h2>
+    <div class="tabela-scroll">
+      <table class="dados">
+        <thead>
+          <tr>
+            <th>Posição</th>
+            <th>Unidade</th>
+            <th>Tipologia</th>
+            <th>Taxa de desperdício</th>
+            <th>Taxa da tipologia</th>
+            <th>Diferença</th>
+            <th>Desvio da previsão</th>
+            <th>Aproveitamento de excedentes</th>
+            <th>Refeições servidas</th>
+          </tr>
+        </thead>
+        <tbody id="top3-corpo"></tbody>
+      </table>
+    </div>
+
+    <h2>Todas as unidades</h2>
+    <div class="tabela-scroll">
+      <table class="dados">
+        <thead>
+          <tr>
+            <th>Unidade</th>
+            <th>Tipologia</th>
+            <th>Desvio da previsão</th>
+            <th>Erro absoluto de previsão</th>
+            <th>Taxa de desperdício</th>
+            <th>Aproveitamento de excedentes</th>
+          </tr>
+        </thead>
+        <tbody id="todas-corpo"></tbody>
+      </table>
+    </div>
+  </main>
+  <div class="rodape">SI2 2026/2027 · dados: data mart CampusAlimentarDM</div>
+  <script>
+    Campus.criarMenu(document.getElementById("topo"), "previsao.html");
+
+    const TIPOLOGIAS_ORDEM = ["CENTRAL", "REFEITORIO", "RESIDENCIA"];
+
+    async function atualizar(filtros) {
+      const elErro = document.getElementById("erro-previsao");
+      elErro.innerHTML = "";
+
+      try {
+        const [compUnid, compTipo, respInd] = await Promise.all([
+          Campus.api("/api/comparacao", { ...filtros, dimensao: "unidade" }),
+          Campus.api("/api/comparacao", { ...filtros, dimensao: "tipologia" }),
+          Campus.api("/api/indicadores", filtros)
+        ]);
+
+        const unidades = compUnid.grupos || [];
+        const taxaPorTipo = {};
+        (compTipo.grupos || []).forEach(t => { taxaPorTipo[t.chave] = t.taxa_desperdicio_pct; });
+        const taxaRede = respInd.indicadores.taxa_desperdicio_pct;
+
+        const validas = unidades.filter(u => u.desvio_previsao_pct !== null && u.taxa_desperdicio_pct !== null);
+        const maxRef = Math.max(1, ...validas.map(u => u.refeicoes_servidas || 0));
+
+        const datasets = TIPOLOGIAS_ORDEM.map((tipo, idx) => ({
+          type: "bubble",
+          label: tipo,
+          backgroundColor: Campus.CORES[idx] + "bf",
+          borderColor: Campus.CORES[idx],
+          borderWidth: 1.5,
+          data: validas.filter(u => u.tipologia === tipo).map(u => ({
+            x: u.desvio_previsao_pct,
+            y: u.taxa_desperdicio_pct,
+            r: 5 + 15 * ((u.refeicoes_servidas || 0) / maxRef),
+            chave: u.chave,
+            rotulo: u.rotulo
+          }))
+        })).filter(ds => ds.data.length > 0);
+
+        if (validas.length > 0) {
+          const xs = validas.map(u => u.desvio_previsao_pct);
+          const xMin = Math.min(...xs) - 0.3;
+          const xMax = Math.max(...xs) + 0.3;
+
+          datasets.push({
+            type: "line",
+            label: "Meta desperdício (5 %)",
+            data: [{ x: xMin, y: 5 }, { x: xMax, y: 5 }],
+            borderColor: "#2f855a",
+            borderWidth: 1.5,
+            borderDash: [6, 4],
+            pointRadius: 0,
+            fill: false
+          });
+
+          if (taxaRede !== null && taxaRede !== undefined) {
+            datasets.push({
+              type: "line",
+              label: `Média da rede (${Campus.pct(taxaRede)})`,
+              data: [{ x: xMin, y: taxaRede }, { x: xMax, y: taxaRede }],
+              borderColor: "#1f4e6b",
+              borderWidth: 1.5,
+              borderDash: [6, 4],
+              pointRadius: 0,
+              fill: false
+            });
+          }
+        }
+
+        Campus.novoGrafico(document.getElementById("dispersao"), {
+          type: "bubble",
+          data: { datasets },
+          options: {
+            scales: {
+              x: { title: { display: true, text: "Desvio da previsão (%)" } },
+              y: { title: { display: true, text: "Taxa de desperdício (%)" } }
+            },
+            plugins: {
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const raw = ctx.raw;
+                    if (raw && raw.chave) {
+                      return `${raw.chave} – ${raw.rotulo}, taxa ${Campus.pct(raw.y)}, desvio ${Campus.pct(raw.x)}`;
+                    }
+                    return ctx.dataset.label;
+                  }
+                }
+              }
+            }
+          }
+        });
+
+        const ineficientes = unidades
+          .filter(u => {
+            const tTipo = taxaPorTipo[u.tipologia];
+            return u.desvio_previsao_pct !== null && u.taxa_desperdicio_pct !== null &&
+                   tTipo !== null && tTipo !== undefined &&
+                   u.desvio_previsao_pct < 0 && u.taxa_desperdicio_pct > tTipo;
+          })
+          .map(u => ({ ...u, taxaTipo: taxaPorTipo[u.tipologia], dif: u.taxa_desperdicio_pct - taxaPorTipo[u.tipologia] }))
+          .sort((a, b) => b.dif - a.dif)
+          .slice(0, 3);
+
+        const top3Chaves = new Set(ineficientes.map(u => u.chave));
+        const tbodyTop = document.getElementById("top3-corpo");
+
+        if (ineficientes.length === 0) {
+          tbodyTop.innerHTML = `<tr><td colspan="9">Nenhuma unidade com previsão acima do servido e desperdício acima da sua tipologia.</td></tr>`;
+        } else {
+          tbodyTop.innerHTML = ineficientes.map((u, idx) =>
+            `<tr class="realce">` +
+            `<td>${idx + 1}.º</td>` +
+            `<td>${u.chave} – ${u.rotulo}</td>` +
+            `<td>${u.tipologia}</td>` +
+            `<td>${Campus.formatar("taxa_desperdicio_pct", u.taxa_desperdicio_pct)}</td>` +
+            `<td>${Campus.pct(u.taxaTipo)}</td>` +
+            `<td>+${Campus.num(u.dif, 2)} p.p.</td>` +
+            `<td>${Campus.formatar("desvio_previsao_pct", u.desvio_previsao_pct)}</td>` +
+            `<td>${Campus.formatar("aproveitamento_excedentes_pct", u.aproveitamento_excedentes_pct)}</td>` +
+            `<td>${Campus.formatar("refeicoes_servidas", u.refeicoes_servidas)}</td>` +
+            `</tr>`
+          ).join("");
+        }
+
+        const todasOrdenadas = unidades.slice().sort((a, b) => {
+          if (a.taxa_desperdicio_pct === null) return 1;
+          if (b.taxa_desperdicio_pct === null) return -1;
+          return b.taxa_desperdicio_pct - a.taxa_desperdicio_pct;
+        });
+
+        document.getElementById("todas-corpo").innerHTML = todasOrdenadas.map(u =>
+          `<tr class="${top3Chaves.has(u.chave) ? "realce" : ""}">` +
+          `<td>${u.chave} – ${u.rotulo}</td>` +
+          `<td>${u.tipologia || "n/a"}</td>` +
+          `<td>${Campus.formatar("desvio_previsao_pct", u.desvio_previsao_pct)}</td>` +
+          `<td>${Campus.formatar("erro_abs_previsao_pct", u.erro_abs_previsao_pct)}</td>` +
+          `<td>${Campus.formatar("taxa_desperdicio_pct", u.taxa_desperdicio_pct)}</td>` +
+          `<td>${Campus.formatar("aproveitamento_excedentes_pct", u.aproveitamento_excedentes_pct)}</td>` +
+          `</tr>`
+        ).join("");
+      } catch (erro) {
+        Campus.mostrarErro(elErro, erro);
+      }
+    }
+
+    Campus.criarFiltros(document.getElementById("filtros"), atualizar);
+  </script>
+</body>
+</html>

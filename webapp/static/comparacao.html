@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comparação de unidades · Campus Alimentar</title>
+  <link rel="stylesheet" href="comum.css">
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="comum.js"></script>
+</head>
+<body>
+  <div id="topo"></div>
+  <main>
+    <h2>Comparação de unidades</h2>
+    <p class="nota">Compara unidades, tipologias, campus, períodos, origens ou fases académicas num indicador à escolha face ao valor global da rede.</p>
+    <div id="filtros"></div>
+
+    <div class="controlo">
+      <label>Dimensão
+        <select id="dimensao">
+          <option value="unidade" selected>Unidade</option>
+          <option value="tipologia">Tipologia</option>
+          <option value="campus">Campus</option>
+          <option value="periodo">Período</option>
+          <option value="origem">Origem</option>
+          <option value="fase_academica">Fase académica</option>
+          <option value="periodo_academico">Período académico</option>
+          <option value="ano_letivo">Ano letivo</option>
+          <option value="estacao">Estação do ano</option>
+          <option value="dia_semana">Dia da semana</option>
+        </select>
+      </label>
+      <label>Indicador
+        <select id="indicador"></select>
+      </label>
+    </div>
+
+    <div class="caixa" id="media"></div>
+
+    <div class="painel">
+      <h3 id="titulo-grafico"></h3>
+      <div class="grafico alto">
+        <canvas id="ranking"></canvas>
+      </div>
+    </div>
+
+    <h2>Todos os indicadores</h2>
+    <div class="tabela-scroll">
+      <table class="dados">
+        <thead>
+          <tr id="cabecalho-tabela"></tr>
+        </thead>
+        <tbody id="tabela-dados"></tbody>
+      </table>
+    </div>
+  </main>
+  <div class="rodape">SI2 2026/2027 · dados: data mart CampusAlimentarDM</div>
+  <script>
+    Campus.criarMenu(document.getElementById("topo"), "comparacao.html");
+
+    const selDim = document.getElementById("dimensao");
+    const selInd = document.getElementById("indicador");
+    selInd.innerHTML = Campus.TODOS.map(i =>
+      `<option value="${i.campo}"${i.campo === "taxa_desperdicio_pct" ? " selected" : ""}>${i.nome}</option>`
+    ).join("");
+
+    document.getElementById("cabecalho-tabela").innerHTML =
+      `<th>Grupo</th><th>Serviços</th>` + Campus.TODOS.map(i => `<th>${i.nome}</th>`).join("");
+
+    let ultimosFiltros = {};
+    selDim.addEventListener("change", () => atualizar(ultimosFiltros));
+    selInd.addEventListener("change", () => atualizar(ultimosFiltros));
+
+    function piorQueMedia(valor, media, melhor) {
+      if (valor === null || valor === undefined || media === null || media === undefined || !melhor) return false;
+      return melhor === "menor" ? valor > media : valor < media;
+    }
+
+    async function atualizar(filtros) {
+      ultimosFiltros = filtros || {};
+      const dimensao = selDim.value;
+      const campo = selInd.value;
+      const def = Campus.indicador(campo);
+      const elMedia = document.getElementById("media");
+
+      try {
+        const [comp, respInd] = await Promise.all([
+          Campus.api("/api/comparacao", { ...ultimosFiltros, dimensao }),
+          Campus.api("/api/indicadores", ultimosFiltros)
+        ]);
+
+        const media = respInd.indicadores[campo];
+        const textoMedia = Campus.formatar(campo, media);
+        elMedia.textContent = `Valor da rede com estes filtros: ${textoMedia}`;
+
+        const nomeDim = selDim.options[selDim.selectedIndex].text;
+        document.getElementById("titulo-grafico").textContent =
+          `${def.nome} por ${nomeDim.toLowerCase()} (rede: ${textoMedia})`;
+
+        const grupos = (comp.grupos || []).slice().sort((a, b) => {
+          const va = a[campo];
+          const vb = b[campo];
+          if (va === null || va === undefined) return 1;
+          if (vb === null || vb === undefined) return -1;
+          if (def.melhor === "maior") return va - vb;
+          return vb - va;
+        });
+
+        const rotuloGrupo = g => dimensao === "unidade" ? `${g.chave} – ${g.rotulo}` : g.rotulo;
+        const comValor = grupos.filter(g => g[campo] !== null && g[campo] !== undefined);
+
+        Campus.novoGrafico(document.getElementById("ranking"), {
+          type: "bar",
+          data: {
+            labels: comValor.map(rotuloGrupo),
+            datasets: [
+              {
+                label: def.nome,
+                data: comValor.map(g => g[campo]),
+                backgroundColor: comValor.map(g =>
+                  piorQueMedia(g[campo], media, def.melhor) ? "#c8553d" : "#1f4e6b"
+                )
+              }
+            ]
+          },
+          options: {
+            indexAxis: "y",
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: ctx => `${def.nome}: ${Campus.formatar(campo, ctx.parsed.x)}`
+                }
+              }
+            },
+            scales: {
+              x: { title: { display: true, text: `${def.nome} (${def.unidade})` } }
+            }
+          }
+        });
+
+        document.getElementById("tabela-dados").innerHTML = grupos.map(g => {
+          const realce = piorQueMedia(g[campo], media, def.melhor) ? "realce" : "";
+          return `<tr class="${realce}">` +
+            `<td>${rotuloGrupo(g)}</td>` +
+            `<td>${Campus.num(g.servicos, 0)}</td>` +
+            Campus.TODOS.map(i => `<td>${Campus.formatar(i.campo, g[i.campo])}</td>`).join("") +
+            `</tr>`;
+        }).join("");
+      } catch (erro) {
+        Campus.mostrarErro(elMedia, erro);
+      }
+    }
+
+    Campus.criarFiltros(document.getElementById("filtros"), atualizar);
+  </script>
+</body>
+</html>

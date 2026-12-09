@@ -1,0 +1,39 @@
+# =====================================================================
+# SI2 2026/2027 – Data mart Campus Alimentar UPCoimbra
+# Ficheiros excluídos do controlo de versões (segurança e temporários)
+# =====================================================================
+
+# Credenciais reais (NUNCA publicar config.ini; apenas config.example.ini)
+config.ini
+**/config.ini
+.env
+.env.*
+
+# Saídas temporárias de execução do ETL e cópias antigas do gerador Ollama
+etl/saida/
+webapp/static/_anteriores/
+
+# Bases de dados locais de teste
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+
+# Pacotes ZIP de submissão final
+*.zip
+
+# Ficheiros temporários do sistema operativo e editores
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*
+.vscode/
+.idea/

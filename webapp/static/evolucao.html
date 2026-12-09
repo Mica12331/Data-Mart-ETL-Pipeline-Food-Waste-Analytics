@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolução temporal · Campus Alimentar</title>
+  <link rel="stylesheet" href="comum.css">
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="comum.js"></script>
+</head>
+<body>
+  <div id="topo"></div>
+  <main>
+    <h2>Evolução temporal</h2>
+    <p class="nota">Mostra como os indicadores evoluem ao longo do tempo, permitindo identificar tendências estruturais e períodos com maior desperdício.</p>
+    <div id="filtros"></div>
+
+    <div class="controlo">
+      <label>Granularidade
+        <select id="granularidade">
+          <option value="mes" selected>Mês</option>
+          <option value="semestre">Semestre</option>
+          <option value="ano">Ano civil</option>
+          <option value="ano_letivo">Ano letivo</option>
+          <option value="dia">Dia</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="erro-evolucao"></div>
+
+    <div class="grelha-2">
+      <div class="painel">
+        <h3>Taxa de desperdício e aproveitamento de excedentes (%)</h3>
+        <div class="grafico">
+          <canvas id="grafico-taxas"></canvas>
+        </div>
+      </div>
+      <div class="painel">
+        <h3>Desvio da previsão (%)</h3>
+        <div class="grafico">
+          <canvas id="grafico-desvio"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <h2>Volume e desperdício</h2>
+    <div class="painel">
+      <h3>Refeições servidas e desperdício (kg)</h3>
+      <div class="grafico">
+        <canvas id="grafico-volume"></canvas>
+      </div>
+    </div>
+
+    <h2>Valores</h2>
+    <div class="tabela-scroll">
+      <table class="dados" id="tabela-evolucao">
+        <thead>
+          <tr id="cabecalho-tabela"></tr>
+        </thead>
+        <tbody id="corpo-tabela"></tbody>
+      </table>
+    </div>
+  </main>
+  <div class="rodape">SI2 2026/2027 · dados: data mart CampusAlimentarDM</div>
+  <script>
+    Campus.criarMenu(document.getElementById("topo"), "evolucao.html");
+
+    const cab = document.getElementById("cabecalho-tabela");
+    cab.innerHTML = `<th>Período</th><th>Serviços</th>` +
+      Campus.INDICADORES.map(i => `<th>${i.nome}</th>`).join("");
+
+    let ultimosFiltros = {};
+
+    document.getElementById("granularidade").addEventListener("change", () => {
+      atualizar(ultimosFiltros);
+    });
+
+    async function atualizar(filtros) {
+      ultimosFiltros = filtros || {};
+      const elErro = document.getElementById("erro-evolucao");
+      elErro.innerHTML = "";
+      const granularidade = document.getElementById("granularidade").value;
+
+      try {
+        const dados = await Campus.api("/api/evolucao", { ...ultimosFiltros, granularidade });
+        const series = dados.series || [];
+        const rotulos = series.map(s => String(s.periodo));
+
+        Campus.novoGrafico(document.getElementById("grafico-taxas"), {
+          type: "line",
+          data: {
+            labels: rotulos,
+            datasets: [
+              {
+                label: "Taxa de desperdício",
+                campo: "taxa_desperdicio_pct",
+                data: series.map(s => s.taxa_desperdicio_pct),
+                borderColor: Campus.CORES[1],
+                backgroundColor: Campus.CORES[1],
+                yAxisID: "y",
+                tension: 0.15
+              },
+              {
+                label: "Aproveitamento de excedentes",
+                campo: "aproveitamento_excedentes_pct",
+                data: series.map(s => s.aproveitamento_excedentes_pct),
+                borderColor: Campus.CORES[2],
+                backgroundColor: Campus.CORES[2],
+                yAxisID: "y1",
+                tension: 0.15
+              },
+              {
+                label: "Meta desperdício (5 %)",
+                campo: "taxa_desperdicio_pct",
+                data: series.map(() => 5),
+                borderColor: Campus.CORES[0],
+                borderWidth: 1.5,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                fill: false,
+                yAxisID: "y"
+              }
+            ]
+          },
+          options: {
+            scales: {
+              y: { type: "linear", position: "left", title: { display: true, text: "Taxa de desperdício (%)" } },
+              y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Aproveitamento (%)" } }
+            },
+            plugins: {
+              tooltip: {
+                callbacks: {
+                  label: ctx => `${ctx.dataset.label}: ${Campus.formatar(ctx.dataset.campo, ctx.parsed.y)}`
+                }
+              }
+            }
+          }
+        });
+
+        Campus.novoGrafico(document.getElementById("grafico-desvio"), {
+          type: "bar",
+          data: {
+            labels: rotulos,
+            datasets: [
+              {
+                label: "Desvio da previsão",
+                campo: "desvio_previsao_pct",
+                data: series.map(s => s.desvio_previsao_pct),
+                backgroundColor: series.map(s => (s.desvio_previsao_pct !== null && s.desvio_previsao_pct < 0) ? "#c53030" : "#2f855a")
+              }
+            ]
+          },
+          options: {
+            scales: {
+              y: { title: { display: true, text: "% (negativo = previu-se a mais)" } }
+            },
+            plugins: {
+              tooltip: {
+                callbacks: {
+                  label: ctx => `${ctx.dataset.label}: ${Campus.formatar("desvio_previsao_pct", ctx.parsed.y)}`
+                }
+              }
+            }
+          }
+        });
+
+        Campus.novoGrafico(document.getElementById("grafico-volume"), {
+          type: "bar",
+          data: {
+            labels: rotulos,
+            datasets: [
+              {
+                label: "Refeições servidas",
+                campo: "refeicoes_servidas",
+                data: series.map(s => s.refeicoes_servidas),
+                backgroundColor: Campus.CORES[0],
+                yAxisID: "y"
+              },
+              {
+                type: "line",
+                label: "Desperdício (kg)",
+                campo: "desperdicio_kg",
+                data: series.map(s => s.desperdicio_kg),
+                borderColor: Campus.CORES[1],
+                backgroundColor: Campus.CORES[1],
+                yAxisID: "y1",
+                tension: 0.15
+              }
+            ]
+          },
+          options: {
+            scales: {
+              y: { type: "linear", position: "left", title: { display: true, text: "Refeições servidas" } },
+              y1: { type: "linear", position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Desperdício (kg)" } }
+            },
+            plugins: {
+              tooltip: {
+                callbacks: {
+                  label: ctx => `${ctx.dataset.label}: ${Campus.formatar(ctx.dataset.campo, ctx.parsed.y)}`
+                }
+              }
+            }
+          }
+        });
+
+        document.getElementById("corpo-tabela").innerHTML = series.map(s =>
+          `<tr><td>${s.periodo}</td><td>${Campus.num(s.servicos, 0)}</td>` +
+          Campus.INDICADORES.map(i => `<td>${Campus.formatar(i.campo, s[i.campo])}</td>`).join("") +
+          `</tr>`
+        ).join("");
+      } catch (erro) {
+        Campus.mostrarErro(elErro, erro);
+      }
+    }
+
+    Campus.criarFiltros(document.getElementById("filtros"), atualizar);
+  </script>
+</body>
+</html>

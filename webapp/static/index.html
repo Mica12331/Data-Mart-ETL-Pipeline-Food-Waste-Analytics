@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Início · Campus Alimentar</title>
+  <link rel="stylesheet" href="comum.css">
+  <script src="lib/chart.umd.min.js"></script>
+  <script src="comum.js"></script>
+</head>
+<body>
+  <div id="topo"></div>
+  <main>
+    <h2>Início</h2>
+    <p class="nota">Visão global dos sete indicadores de desempenho e identificação imediata das unidades prioritárias.</p>
+    <div id="filtros"></div>
+
+    <div class="caixa">
+      <div><strong>Decisor:</strong> Coordenador(a) de Planeamento de Produção e Sustentabilidade Alimentar</div>
+      <div><strong>Decisão:</strong> ajustar os volumes de confeção por unidade, tipologia, período e época do ano</div>
+      <div><strong>Pergunta de negócio:</strong> Em que unidades, tipologias, períodos de serviço e épocas do ano os desvios no planeamento da confeção mais contribuem para o desperdício alimentar, e onde existe maior margem para reduzir perdas e aproveitar excedentes?</div>
+    </div>
+
+    <h2>Indicadores</h2>
+    <div id="cartoes"></div>
+    <p class="nota" id="n-servicos"></p>
+
+    <h2>Onde agir primeiro</h2>
+    <div class="tabela-scroll" id="bloco-top">
+      <table class="dados" id="top">
+        <thead>
+          <tr>
+            <th>Unidade</th>
+            <th>Tipologia</th>
+            <th>Taxa de desperdício</th>
+            <th>Desvio da previsão</th>
+            <th>Aproveitamento de excedentes</th>
+            <th>Refeições servidas</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <h2>Como usar</h2>
+    <ul id="como-usar"></ul>
+  </main>
+  <div class="rodape">SI2 2026/2027 · dados: data mart CampusAlimentarDM</div>
+  <script>
+    Campus.criarMenu(document.getElementById("topo"), "index.html");
+
+    const DESCRICOES_PAGINAS = {
+      "evolucao.html": "tendência ao longo do tempo",
+      "comparacao.html": "ranking por qualquer indicador",
+      "previsao.html": "unidades que preveem pior e desperdiçam mais"
+    };
+
+    function atualizarLinksComoUsar() {
+      const qs = window.location.search;
+      const ul = document.getElementById("como-usar");
+      ul.innerHTML = Campus.PAGINAS
+        .filter(p => p.ficheiro !== "index.html")
+        .map(p => `<li><a href="${p.ficheiro}${qs}">${p.titulo}</a> (${DESCRICOES_PAGINAS[p.ficheiro] || ""})</li>`)
+        .join("");
+    }
+
+    async function atualizar(filtros) {
+      atualizarLinksComoUsar();
+      let taxaRede = null;
+
+      const elCartoes = document.getElementById("cartoes");
+      const elServicos = document.getElementById("n-servicos");
+      try {
+        Campus.aCarregar(elCartoes);
+        const resposta = await Campus.api("/api/indicadores", filtros);
+        Campus.cartoes(elCartoes, resposta.indicadores);
+        taxaRede = resposta.indicadores.taxa_desperdicio_pct;
+        elServicos.textContent = `Calculado sobre ${Campus.num(resposta.indicadores.servicos, 0)} serviços concluídos e válidos.`;
+      } catch (erro) {
+        elServicos.textContent = "";
+        Campus.mostrarErro(elCartoes, erro);
+      }
+
+      const tbody = document.querySelector("#top tbody");
+      try {
+        const comparacao = await Campus.api("/api/comparacao", { ...filtros, dimensao: "unidade" });
+        const ordenados = comparacao.grupos.slice().sort((a, b) => {
+          const va = a.taxa_desperdicio_pct;
+          const vb = b.taxa_desperdicio_pct;
+          if (va === null || va === undefined) return 1;
+          if (vb === null || vb === undefined) return -1;
+          return vb - va;
+        });
+
+        tbody.innerHTML = ordenados.slice(0, 5).map(g => {
+          const acima = g.taxa_desperdicio_pct !== null && taxaRede !== null && g.taxa_desperdicio_pct > taxaRede;
+          return `<tr class="${acima ? "realce" : ""}">` +
+            `<td>${g.chave} – ${g.rotulo}</td>` +
+            `<td>${g.tipologia || "n/a"}</td>` +
+            `<td>${Campus.formatar("taxa_desperdicio_pct", g.taxa_desperdicio_pct)}</td>` +
+            `<td>${Campus.formatar("desvio_previsao_pct", g.desvio_previsao_pct)}</td>` +
+            `<td>${Campus.formatar("aproveitamento_excedentes_pct", g.aproveitamento_excedentes_pct)}</td>` +
+            `<td>${Campus.formatar("refeicoes_servidas", g.refeicoes_servidas)}</td>` +
+            `</tr>`;
+        }).join("");
+      } catch (erro) {
+        tbody.innerHTML = `<tr><td colspan="6"></td></tr>`;
+        Campus.mostrarErro(tbody.querySelector("td"), erro);
+      }
+    }
+
+    atualizarLinksComoUsar();
+    Campus.criarFiltros(document.getElementById("filtros"), atualizar);
+  </script>
+</body>
+</html>

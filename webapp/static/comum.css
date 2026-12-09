@@ -1,0 +1,72 @@
+/* Estilo comum das páginas - Campus Alimentar UPCoimbra (SI2 2026/2027) */
+:root {
+  --fundo: #f4f6f8;
+  --cartao: #ffffff;
+  --texto: #1c2733;
+  --texto-suave: #5b6876;
+  --linha: #dde3e9;
+  --primaria: #1f4e6b;
+  --destaque: #c8553d;
+  --bom: #2f855a;
+  --mau: #c53030;
+  --raio: 10px;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  color: var(--texto);
+  background: var(--fundo);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+/* cabeçalho e menu */
+.cabecalho { background: var(--primaria); color: #fff; padding: 14px 28px; }
+.cabecalho h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.cabecalho p { margin: 2px 0 0; font-size: .85rem; opacity: .85; }
+.menu { display: flex; gap: 4px; flex-wrap: wrap; background: #163a50; padding: 0 20px; }
+.menu a { color: #dbe7ef; text-decoration: none; padding: 10px 14px; font-size: .9rem; border-bottom: 3px solid transparent; }
+.menu a:hover { color: #fff; }
+.menu a.ativo { color: #fff; border-bottom-color: #f2b134; font-weight: 600; }
+
+main { max-width: 1280px; margin: 0 auto; padding: 20px 28px 48px; }
+h2 { font-size: 1.1rem; margin: 26px 0 10px; }
+.nota { color: var(--texto-suave); font-size: .85rem; margin: 4px 0 12px; }
+
+/* barra de filtros */
+.filtros { background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--raio);
+  padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; }
+.filtros label { display: flex; flex-direction: column; font-size: .75rem; color: var(--texto-suave); gap: 3px; }
+.filtros select, .filtros input, .controlo select {
+  font: inherit; font-size: .85rem; padding: 6px 8px; border: 1px solid #c4ced8; border-radius: 6px; background: #fff; color: var(--texto); }
+.filtros button, .botao { font: inherit; font-size: .85rem; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--primaria);
+  background: #fff; color: var(--primaria); cursor: pointer; }
+.filtros button:hover, .botao:hover { background: #eaf1f6; }
+.filtros .resumo { grid-column: 1 / -1; font-size: .8rem; color: var(--texto-suave); }
+.controlo { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; margin: 14px 0 6px; }
+.controlo label { display: flex; flex-direction: column; font-size: .75rem; color: var(--texto-suave); gap: 3px; }
+
+/* cartões dos indicadores */
+.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+.cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--raio); padding: 12px 14px; }
+.cartao .rotulo { font-size: .75rem; color: var(--texto-suave); min-height: 2.2em; }
+.cartao .valor { font-size: 1.45rem; font-weight: 650; margin-top: 4px; white-space: nowrap; }
+.cartao .detalhe { font-size: .72rem; color: var(--texto-suave); margin-top: 2px; }
+.cartao.bom .valor { color: var(--bom); }
+.cartao.mau .valor { color: var(--mau); }
+
+/* gráficos e tabelas */
+.grelha-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+.painel { background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--raio); padding: 14px 16px; }
+.painel h3 { margin: 0 0 8px; font-size: .95rem; }
+.grafico { position: relative; height: 340px; }
+.grafico.alto { height: 480px; }
+table.dados { width: 100%; border-collapse: collapse; font-size: .82rem; background: var(--cartao); }
+table.dados th, table.dados td { padding: 6px 8px; border-bottom: 1px solid var(--linha); text-align: right; white-space: nowrap; }
+table.dados th:first-child, table.dados td:first-child { text-align: left; }
+table.dados th { background: #eef2f5; font-weight: 600; position: sticky; top: 0; }
+table.dados tr.realce td { background: #fff4e5; }
+.tabela-scroll { max-height: 420px; overflow: auto; border: 1px solid var(--linha); border-radius: var(--raio); }
+
+/* mensagens */
+.erro { background: #fdecea; color: #8a1c13; border: 1px solid #f5c2bd; border-radius: var(--raio); padding: 10px 14px; margin: 12px 0; font-size: .9rem; }
+.a-carregar { color: var(--texto-suave); font-size: .85rem; padding: 8px 0; }
+.caixa { background: var(--cartao); border-left: 4px solid var(--primaria); border-radius: 6px; padding: 10px 14px; margin: 10px 0; font-size: .9rem; }
+.rodape { color: var(--texto-suave); font-size: .75rem; text-align: center; padding: 18px; }
